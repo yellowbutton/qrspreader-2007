@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+
+{% block title %}房间展示 - {{ room_description }}{% endblock %}
+
+{% block breadcrumb %}
+    <span class="breadcrumb-separator">/</span>
+    <a href="{{ url_for('index') }}" class="breadcrumb-item">主页</a>
+    <span class="breadcrumb-separator">/</span>
+    <span class="breadcrumb-current">{{ room_description }}</span>
+{% endblock %}
+
+{% block content %}
+    <div class="content-box">
+        <h1>{{ room_description }}</h1>
+        <p>房间ID: <strong>{{ room_id }}</strong></p>
+        
+        <div class="auto-update">
+            <span class="status-indicator" id="statusIndicator"></span>
+            <span id="statusText">正在获取最新数据...</span>
+            <span id="lastUpdateText" style="margin-left: 15px; color: #666;"></span>
+            <span style="margin-left: 15px;" id="updateFrequency">更新频率: 0.2秒/次</span>
+        </div>
+    </div>
+    
+    <div class="qr-display">
+        <h2>最新二维码</h2>
+        <div id="qr-code-container">
+            <!-- 二维码将在这里生成 -->
+            {% if qr_url %}
+            <div id="initial-qr"></div>
+            {% endif %}
+        </div>
+        <div id="qr-url" style="margin-top: 15px; word-break: break-all; min-height: 24px;">
+            {% if qr_url %}
+                {{ qr_url }}
+            {% else %}
+                <p style="color: #666;">暂无数据</p>
+            {% endif %}
+        </div>
+        {% if qr_url %}
+            <div style="margin-top: 15px;">
+                <a href="{{ qr_url }}" target="_blank" class="btn">访问链接</a>
+            </div>
+        {% endif %}
+    </div>
+    
+    <div class="content-box">
+        <h3>说明</h3>
+        <p>此页面将自动更新显示该房间扫描到的最新二维码。如果房间1分钟内没有更新，将自动销毁。</p>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ url_for('static', filename='js/qrcode.min.js') }}"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+        let room_id = "{{ room_id }}";
+        let lastUpdate = new Date();
+        let lastContent = "{{ qr_url | e }}";
+        const statusIndicator = document.getElementById('statusIndicator');
+        const statusText = document.getElementById('statusText');
+        const lastUpdateText = document.getElementById('lastUpdateText');
+        const qrCodeContainer = document.getElementById('qr-code-container');
+        const qrUrlElement = document.getElementById('qr-url');
+        const updateFrequency = document.getElementById('updateFrequency');
+        let socket = null;
+        
+        // 初始化WebSocket连接
+        function initWebSocket() {
+            socket = io();
+            
+            socket.on('connect', function() {
+                console.log('WebSocket连接已建立');
+                statusIndicator.classList.remove('inactive');
+                statusText.textContent = '连接正常';
+                updateFrequency.textContent = '实时更新';
+                
+                // 加入房间
+                socket.emit('join_room', { room_id: room_id });
+            });
+            
+            socket.on('room_joined', function(data) {
+                console.log('已加入房间:', data.room_id);
+                statusText.textContent = '房间连接正常';
+            });
+            
+            socket.on('qr_status', function(data) {
+                console.log('收到房间状态:', data);
+                processRoomData(data);
+            });
+            
+            socket.on('qr_updated', function(data) {
+                console.log('收到二维码更新:', data);
+                processRoomData(data);
+                showAlert('已更新最新内容', 'success');
+            });
+            
+            socket.on('room_not_found', function(data) {
+                console.error('房间不存在:', data.room_id);
+                handleRoomNotFound();
+            });
+            
+            socket.on('disconnect', function() {
+                console.log('WebSocket连接已断开');
+                statusIndicator.classList.add('inactive');
+                statusText.textContent = '连接断开';
+                updateFrequency.textContent = '连接断开';
+            });
+        }
+        
+        // 高亮显示变化
+        function highlightChange(element) {
+            element.style.transition = 'none';
+            element.style.backgroundColor = '#fffacd';
+            setTimeout(() => {
+                element.style.backgroundColor = '';
+                setTimeout(() => {
+                    element.style.transition = 'background-color 0.5s ease';
+                }, 100);
+            }, 300);
+        }
+        
+        function formatTimeAgo(date) {
+            const now = new Date();
+            const diff = Math.floor((now - date) / 1000);
+            
+            if (diff < 60) return `${diff}秒前`;
+            if (diff < 3600) return `${Math.floor(diff / 60)}分钟前`;
+            if (diff < 86400) return `${Math.floor(diff / 3600)}小时前`;
+            return `${Math.floor(diff / 86400)}天前`;
+        }
+        
+        function updateStatus() {
+            const now = new Date();
+            const diff = (now - lastUpdate) / 1000; // 秒
+            
+            if (diff > 60) {
+                statusIndicator.classList.add('inactive');
+                statusText.textContent = '房间已失效';
+                lastUpdateText.textContent = '';
+                updateFrequency.textContent = '房间已销毁';
+                return false;
+            } else if (diff > 3) {
+                statusIndicator.classList.add('inactive');
+                statusText.textContent = '更新延迟';
+                lastUpdateText.textContent = `最后更新: ${formatTimeAgo(lastUpdate)}`;
+            } else {
+                statusIndicator.classList.remove('inactive');
+                statusText.textContent = '数据最新';
+                lastUpdateText.textContent = `最后更新: ${formatTimeAgo(lastUpdate)}`;
+            }
+            return true;
+        }
+        
+        function renderQRCode(url) {
+            // 清除之前的二维码
+            while (qrCodeContainer.firstChild) {
+                qrCodeContainer.removeChild(qrCodeContainer.firstChild);
+            }
+            
+            // 创建新元素用于二维码
+            const qrElement = document.createElement('div');
+            qrCodeContainer.appendChild(qrElement);
+            
+            // 生成二维码
+            try {
+                new QRCode(qrElement, {
+                    text: url,
+                    width: 256,
+                    height: 256,
+                    colorDark: "#000000",
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+                highlightChange(qrCodeContainer);
+            } catch (e) {
+                console.error("生成二维码失败:", e);
+                qrElement.innerHTML = '<p style="color: #d32f2f;">二维码生成失败</p>';
+            }
+        }
+        
+        function handleRoomNotFound() {
+            qrUrlElement.innerHTML = '<p style="color: #d32f2f;">房间已不存在</p>';
+            qrCodeContainer.innerHTML = '';
+            statusIndicator.classList.add('inactive');
+            statusText.textContent = '房间已销毁';
+            lastUpdateText.textContent = '';
+            updateFrequency.textContent = '';
+            
+            showAlert('房间已销毁，3秒后返回主页', 'error');
+            setTimeout(() => {
+                window.location.href = "{{ url_for('index') }}";
+            }, 3000);
+        }
+        
+        function handleConnectionError(error) {
+            statusIndicator.classList.add('inactive');
+            statusText.textContent = '连接错误';
+            lastUpdateText.textContent = `错误: ${error.message}`;
+        }
+        
+        function processRoomData(data) {
+            const roomActive = updateStatus();
+            if (!roomActive) {
+                handleRoomNotFound();
+                return;
+            }
+            
+            const newContent = data.qr_url || '';
+            
+            // 仅在内容变化时更新UI
+            if (newContent && newContent !== lastContent) {
+                qrUrlElement.textContent = newContent;
+                renderQRCode(newContent);
+                highlightChange(qrUrlElement);
+                lastContent = newContent;
+            } else if (!newContent && lastContent) {
+                // 从有内容变为无内容
+                qrUrlElement.innerHTML = '<p style="color: #666;">暂无数据</p>';
+                qrCodeContainer.innerHTML = '';
+                lastContent = '';
+            }
+            
+            lastUpdate = new Date(data.last_update);
+            updateStatus();
+        }
+        
+        // 初始化WebSocket连接
+        initWebSocket();
+        
+        // 每秒更新状态显示
+        setInterval(updateStatus, 1000);
+        
+        // 如果初始有二维码，渲染它
+        {% if qr_url %}
+        document.addEventListener('DOMContentLoaded', function() {
+            renderQRCode("{{ qr_url | e }}");
+        });
+        {% endif %}
+    </script>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}页面未找到 - 二维码扫描器{% endblock %}
+
+{% block breadcrumb %}
+    <span class="breadcrumb-separator">/</span>
+    <span class="breadcrumb-current">页面未找到</span>
+{% endblock %}
+
+{% block content %}
+    <div class="content-box" style="text-align: center; margin: 80px auto; max-width: 600px;">
+        <h1>404 - 页面未找到</h1>
+        <p style="margin: 20px 0;">您请求的页面不存在或已被移除。</p>
+        <a href="{{ url_for('index') }}" class="btn" style="padding: 10px 20px; margin-top: 20px;">返回主页</a>
+    </div>
+{% endblock %}

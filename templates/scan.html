@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}创建房间 - 二维码扫描器{% endblock %}
+
+{% block breadcrumb %}
+    <span class="breadcrumb-separator">/</span>
+    <a href="{{ url_for('scan_page') }}" class="breadcrumb-item">创建房间</a>
+{% endblock %}
+
+{% block content %}
+    <div class="content-box">
+        <h1>创建新扫描房间</h1>
+        
+        <form method="POST">
+            <div class="form-group">
+                <label for="description">房间描述</label>
+                <input type="text" id="description" name="description" placeholder="输入房间用途描述，例如：会议室签到" required>
+            </div>
+            
+            <button type="submit" class="btn" style="padding: 10px 20px;">创建房间</button>
+        </form>
+    </div>
+    
+    <div class="content-box">
+        <h2>使用说明</h2>
+        <ol>
+            <li>创建房间后，系统会生成一个唯一的房间ID</li>
+            <li>在扫描页面，您可以使用摄像头自动扫描二维码</li>
+            <li>参与者可以在展示页面查看并扫描最新的二维码</li>
+            <li>如果1分钟内没有更新，房间将自动销毁</li>
+        </ol>
+    </div>
+{% endblock %}

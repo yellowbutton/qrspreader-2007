@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}主页 - 二维码扫描器{% endblock %}
+
+{% block breadcrumb %}
+    <span class="breadcrumb-separator">/</span>
+    <span class="breadcrumb-current">主页</span>
+{% endblock %}
+
+{% block content %}
+    <div class="content-box">
+        <h1>二维码房间管理</h1>
+        <p>选择要进入的房间或创建新房间开始扫描</p>
+        
+        <div style="margin: 30px 0; text-align: center;">
+            <a href="{{ url_for('scan_page') }}" class="btn" style="padding: 12px 24px; font-size: 16px;">创建新房间</a>
+        </div>
+        
+        {% if rooms %}
+            <h2>活跃房间</h2>
+            <div class="room-list">
+                {% for room in rooms %}
+                    <div class="room-item">
+                        <div>
+                            <strong>{{ room.description }}</strong>
+                            <div class="last-update">最后更新: {{ room.last_update }}</div>
+                        </div>
+                        <a href="{{ url_for('room_display', room_id=room.id) }}" class="btn">进入房间</a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p style="text-align: center; color: #666; margin: 40px 0;">暂无活跃房间</p>
+        {% endif %}
+    </div>
+{% endblock %}
